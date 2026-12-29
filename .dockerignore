@@ -1,4 +1,8 @@
 # Credential files — never bake secrets into the image
+.env
+.env.*
+*.json
+.git/
 token.json
 client_secrets.json
 service_account_credentials.json

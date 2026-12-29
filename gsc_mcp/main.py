@@ -5,7 +5,10 @@ from __future__ import annotations
 import logging
 import sys
 
+import uvicorn
+
 from gsc_mcp.config import load_settings
+from gsc_mcp.http_app import create_http_app
 from gsc_mcp.server import create_server
 
 logger = logging.getLogger(__name__)
@@ -27,7 +30,11 @@ def main() -> None:
     if transport == "stdio":
         mcp.run(transport="stdio")
     elif transport == "streamable-http":
-        mcp.run(transport="streamable-http")
+        uvicorn.run(
+            create_http_app(mcp, settings),
+            host=settings.mcp_host,
+            port=settings.mcp_port,
+        )
     else:
         raise ValueError(
             f"Unknown MCP_TRANSPORT '{transport}'. "
