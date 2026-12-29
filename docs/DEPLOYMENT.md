@@ -4,7 +4,8 @@
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `GSC_CREDENTIALS_PATH` | — | **Required.** Absolute path to service account JSON key |
+| `GSC_CREDENTIALS_PATH` | — | Absolute path to service account JSON key. **Required** unless `GSC_CREDENTIALS_JSON` is set |
+| `GSC_CREDENTIALS_JSON` | — | Key contents, as JSON or base64. Takes precedence over the path |
 | `GSC_SKIP_OAUTH` | `true` | OAuth is disabled; keep `true` |
 | `GSC_ALLOW_DESTRUCTIVE` | `false` | Hide destructive tools unless `true` |
 | `GSC_DATA_STATE` | `all` | `all` or `final` |
@@ -17,6 +18,8 @@
 | `MCP_TRANSPORT` | `streamable-http` | `streamable-http` or `stdio` |
 | `MCP_HOST` | `0.0.0.0` | Bind address for HTTP transport |
 | `MCP_PORT` | `3001` | Bind port for HTTP transport |
+| `MCP_AUTH_TOKEN` | — | Clients must send `Authorization: Bearer <token>` to `/mcp` |
+| `MCP_REQUIRE_AUTH` | `false` (`true` in Docker) | Refuse to start over HTTP without a token |
 
 Copy `.env.example` to `.env` and fill in values.
 
@@ -77,7 +80,8 @@ Remote client config:
   "mcpServers": {
     "gsc-remote": {
       "url": "https://your-domain.example/mcp",
-      "transport": "streamable-http"
+      "transport": "streamable-http",
+      "headers": {"Authorization": "Bearer YOUR_MCP_AUTH_TOKEN"}
     }
   }
 }
@@ -128,6 +132,35 @@ ingress:
 
 Run: `cloudflared tunnel run YOUR_TUNNEL_NAME`
 
+## Coolify
+
+Create an application from this Git repository with:
+
+| Setting | Value |
+|---------|-------|
+| Build pack | `Dockerfile` |
+| Dockerfile location | `/Dockerfile` |
+| Ports exposes | `3001` |
+| Port mappings | leave empty (the proxy reaches the container) |
+| Domain | e.g. `https://gsc-mcp.your-domain.example` |
+| Health check | path `/health`, port `3001` (also built into the image) |
+
+Environment variables, runtime only (turn off "Build Variable"):
+
+- `MCP_AUTH_TOKEN` — output of `openssl rand -hex 32`. The container exits at startup without it.
+- `GSC_CREDENTIALS_JSON` — output of `base64 -w0 service-account.json` (base64 avoids quoting problems).
+- `PRIMARY_GSC_PROPERTY` — e.g. `sc-domain:example.com` or `https://example.com/`.
+
+Check the deployment:
+
+```bash
+curl https://gsc-mcp.your-domain.example/health          # {"status":"ok"}
+curl -i -X POST https://gsc-mcp.your-domain.example/mcp  # 401 without the token
+```
+
+`/health` only shows that the server is up. To confirm the Google key works, call the
+`list_properties` tool from a client.
+
 ## Docker
 
 ```bash
@@ -138,6 +171,7 @@ docker run -d \
   -e MCP_PORT=3001 \
   -e GSC_SKIP_OAUTH=true \
   -e GSC_CREDENTIALS_PATH=/secrets/gsc-sa.json \
+  -e MCP_AUTH_TOKEN="$(openssl rand -hex 32)" \
   -v /path/to/service-account.json:/secrets/gsc-sa.json:ro \
   -p 3001:3001 \
   mcp-gsc
@@ -145,7 +179,7 @@ docker run -d \
 
 ## Security notes
 
-- Single-user private deployment; no multi-tenant auth in the server.
+- Single-user private deployment: one shared bearer token (`MCP_AUTH_TOKEN`), no multi-tenant auth.
 - Restrict network access (VPN, firewall, or Cloudflare Access).
 - Optional: add Basic Auth or mTLS at the reverse proxy layer.
 - Never commit credentials; keep JSON keys outside the repo.

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Optional
 
 
@@ -42,10 +42,14 @@ class Settings:
     mcp_transport: str
     mcp_host: str
     mcp_port: int
+    # Secrets: excluded from repr so they never reach logs.
+    gsc_credentials_json: Optional[str] = field(default=None, repr=False)
+    auth_token: Optional[str] = field(default=None, repr=False)
+    require_auth: bool = False
 
     @property
     def credentials_configured(self) -> bool:
-        return bool(
+        return bool(self.gsc_credentials_json) or bool(
             self.gsc_credentials_path and os.path.exists(self.gsc_credentials_path)
         )
 
@@ -77,6 +81,9 @@ def load_settings() -> Settings:
         mcp_transport=os.environ.get("MCP_TRANSPORT", "streamable-http").lower(),
         mcp_host=os.environ.get("MCP_HOST", "0.0.0.0"),
         mcp_port=mcp_port,
+        gsc_credentials_json=os.environ.get("GSC_CREDENTIALS_JSON", "").strip() or None,
+        auth_token=os.environ.get("MCP_AUTH_TOKEN", "").strip() or None,
+        require_auth=_env_bool("MCP_REQUIRE_AUTH", default=False),
     )
 
 
@@ -97,4 +104,6 @@ def settings_to_public_dict(settings: Settings) -> dict:
         "mcp_port": settings.mcp_port,
         "credentials_configured": settings.credentials_configured,
         "gsc_credentials_path_set": bool(settings.gsc_credentials_path),
+        "gsc_credentials_json_set": bool(settings.gsc_credentials_json),
+        "auth_enabled": bool(settings.auth_token),
     }
